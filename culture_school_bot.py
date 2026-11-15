@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
+from aiohttp import web
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
     LabeledPrice, PreCheckoutQuery
@@ -285,12 +287,55 @@ async def terms(message: Message):
     await message.answer("Покупая цифровые материалы CULTURE SCHOOL, вы получаете доступ к соответствующему цифровому контенту. По вопросам оплаты и доступа используйте команду /paysupport.")
 
 
+WEBHOOK_PATH = os.getenv("WEBHOOK_PATH", "/telegram/webhook")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
+
+
+async def healthcheck(request):
+    return web.Response(text="CULTURE SCHOOL bot is running")
+
+
 async def main():
     if not BOT_TOKEN:
         raise RuntimeError("Не задан BOT_TOKEN. Добавьте его в переменные окружения хостинга.")
+
+    external_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not external_url:
+        external_url = os.getenv("WEBHOOK_BASE_URL", "").rstrip("/")
+    if not external_url:
+        raise RuntimeError("Render не передал RENDER_EXTERNAL_URL. Убедитесь, что сервис создан как Web Service.")
+
     init_db()
     bot = Bot(BOT_TOKEN)
-    await dp.start_polling(bot)
+
+    app = web.Application()
+    app.router.add_get("/", healthcheck)
+    SimpleRequestHandler(
+        dispatcher=dp,
+        bot=bot,
+        secret_token=WEBHOOK_SECRET or None,
+    ).register(app, path=WEBHOOK_PATH)
+    setup_application(app, dp, bot=bot)
+
+    await bot.set_webhook(
+        url=f"{external_url}{WEBHOOK_PATH}",
+        secret_token=WEBHOOK_SECRET or None,
+        drop_pending_updates=True,
+    )
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", "10000"))
+    site = web.TCPSite(runner, host="0.0.0.0", port=port)
+    await site.start()
+
+    logging.info("CULTURE SCHOOL webhook server started on port %s", port)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await bot.delete_webhook()
+        await runner.cleanup()
+        await bot.session.close()
 
 
 if __name__ == "__main__":
