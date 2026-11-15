@@ -10,7 +10,7 @@ from aiohttp import web
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
-    LabeledPrice, PreCheckoutQuery
+    LabeledPrice, PreCheckoutQuery, FSInputFile
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
@@ -63,20 +63,25 @@ def init_db():
 
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="CATALOG / Каталог", callback_data="catalog")],
-        [InlineKeyboardButton(text="MY LIBRARY / Моя библиотека", callback_data="library")],
-        [InlineKeyboardButton(text="FULL ACCESS / Подписка", callback_data="subscribe")],
-        [InlineKeyboardButton(text="SUPPORT / Поддержка", callback_data="support")],
+        [InlineKeyboardButton(text="01 / КАТАЛОГ", callback_data="catalog")],
+        [InlineKeyboardButton(text="02 / МОЯ БИБЛИОТЕКА", callback_data="library")],
+        [InlineKeyboardButton(text="03 / ПОЛНЫЙ ДОСТУП ⭐", callback_data="subscribe")],
+        [InlineKeyboardButton(text="04 / О ПРОЕКТЕ", callback_data="about")],
+        [InlineKeyboardButton(text="05 / ПОДДЕРЖКА", callback_data="support")],
     ])
 
 
 @dp.message(CommandStart())
 async def start(message: Message):
+    cover_path = os.path.join(os.path.dirname(__file__), "culture_school_cover.jpg")
+    if os.path.exists(cover_path):
+        await message.answer_photo(FSInputFile(cover_path))
     text = (
-        "CULTURE SCHOOL\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        "CULTURE SCHOOL  /  CREATIVE EDUCATION\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
         "Библиотека знаний о визуальной культуре, арт-дирекшне и производстве.\n\n"
-        "Выбирай раздел:"
+        "Курсы, практические материалы и инструменты от людей индустрии.\n\n"
+        "SELECT SECTION  ↓"
     )
     await message.answer(text, reply_markup=main_menu())
 
@@ -233,6 +238,21 @@ async def successful_payment(message: Message):
             await message.answer("ACCESS GRANTED\nFULL ACCESS активирован. Приятного изучения!")
 
 
+@dp.callback_query(F.data == "about")
+async def about(callback: CallbackQuery):
+    text = (
+        "CULTURE SCHOOL  /  ABOUT\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "Независимая библиотека знаний для тех, кто создаёт визуальную культуру.\n\n"
+        "Здесь собираются практики, процессы, разборы проектов и рабочие инструменты из сфер кино, рекламы, дизайна и производства.\n\n"
+        "LEARN. CREATE. INSPIRE."
+    )
+    await callback.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="← В МЕНЮ", callback_data="home")]
+    ]))
+    await callback.answer()
+
+
 @dp.callback_query(F.data == "support")
 async def support(callback: CallbackQuery):
     text = f"По вопросам доступа и оплаты: @{SUPPORT_USERNAME}" if SUPPORT_USERNAME else "По вопросам доступа и оплаты напиши администратору."
@@ -244,7 +264,13 @@ async def support(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
-    await callback.message.edit_text("CULTURE SCHOOL\nВыбирай раздел:", reply_markup=main_menu())
+    await callback.message.edit_text(
+        "CULTURE SCHOOL  /  MAIN INDEX\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "Библиотека знаний о визуальной культуре, арт-дирекшне и производстве.\n\n"
+        "SELECT SECTION  ↓",
+        reply_markup=main_menu()
+    )
     await callback.answer()
 
 
