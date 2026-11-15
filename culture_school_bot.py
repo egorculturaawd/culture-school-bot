@@ -22,6 +22,11 @@ DB_PATH = os.getenv("DB_PATH", "culture_school.db")
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
 
+# CULTURE SCHOOL / VISUAL SYSTEM
+INK = "━━━━━━━━━━━━━━━━━━━━"
+ACCENT = "🟠"
+COVER_FILES = ("culture_school_cover.png", "culture_school_cover.jpg")
+
 
 def db():
     conn = sqlite3.connect(DB_PATH)
@@ -62,54 +67,91 @@ def init_db():
 
 
 def main_menu():
+    # Telegram не позволяет менять цвет/форму inline-кнопок.
+    # Фирменный вид создаём текстом, нумерацией и эмодзи.
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="01 / КАТАЛОГ", callback_data="catalog")],
-        [InlineKeyboardButton(text="02 / МОЯ БИБЛИОТЕКА", callback_data="library")],
-        [InlineKeyboardButton(text="03 / ПОЛНЫЙ ДОСТУП ⭐", callback_data="subscribe")],
-        [InlineKeyboardButton(text="04 / О ПРОЕКТЕ", callback_data="about")],
-        [InlineKeyboardButton(text="05 / ПОДДЕРЖКА", callback_data="support")],
+        [
+            InlineKeyboardButton(text="01  /  CATALOG", callback_data="catalog"),
+            InlineKeyboardButton(text="02  /  MY FILES", callback_data="library"),
+        ],
+        [InlineKeyboardButton(text="03  /  FULL ACCESS  ⭐", callback_data="subscribe")],
+        [
+            InlineKeyboardButton(text="04  /  ABOUT", callback_data="about"),
+            InlineKeyboardButton(text="05  /  SUPPORT", callback_data="support"),
+        ],
     ])
+
+
+def section_header(code, title):
+    return f"CULTURE SCHOOL   /   {code}\n{INK}\n{title.upper()}\n"
+
+
+def back_keyboard(target="home", label="←  BACK TO INDEX"):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=label, callback_data=target)]
+    ])
+
+
+def cover_path():
+    base = os.path.dirname(os.path.abspath(__file__))
+    for filename in COVER_FILES:
+        path = os.path.join(base, filename)
+        if os.path.exists(path):
+            return path
+    return None
 
 
 @dp.message(CommandStart())
 async def start(message: Message):
-    cover_path = os.path.join(os.path.dirname(__file__), "culture_school_cover.jpg")
-    if os.path.exists(cover_path):
-        await message.answer_photo(FSInputFile(cover_path))
-    text = (
-        "CULTURE SCHOOL  /  CREATIVE EDUCATION\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Библиотека знаний о визуальной культуре, арт-дирекшне и производстве.\n\n"
-        "Курсы, практические материалы и инструменты от людей индустрии.\n\n"
-        "SELECT SECTION  ↓"
+    path = cover_path()
+    intro = (
+        "CULTURE SCHOOL\n"
+        "INDEPENDENT CREATIVE KNOWLEDGE ARCHIVE\n"
+        f"{INK}\n"
+        "Библиотека практических знаний о визуальной культуре, "
+        "арт-дирекшне, сет-дизайне и производстве.\n\n"
+        "Разборы проектов, рабочие инструменты и опыт людей индустрии.\n\n"
+        "SELECT YOUR SECTION  ↓"
     )
-    await message.answer(text, reply_markup=main_menu())
+    if path:
+        await message.answer_photo(FSInputFile(path))
+    await message.answer(intro, reply_markup=main_menu())
 
 
 @dp.callback_query(F.data == "catalog")
 async def catalog(callback: CallbackQuery):
     with db() as con:
-        items = con.execute("SELECT id,title,category,description,price FROM materials ORDER BY id").fetchall()
+        items = con.execute(
+            "SELECT id,title,category,description,price FROM materials ORDER BY id"
+        ).fetchall()
+
     if not items:
-        await callback.message.edit_text("Каталог пока пуст.", reply_markup=main_menu())
+        await callback.message.edit_text(
+            section_header("INDEX / 001", "CATALOG") + "\nБиблиотека пока пополняется.",
+            reply_markup=back_keyboard()
+        )
     else:
+        lines = [section_header("INDEX / 001", "CATALOG"),
+                 "SELECT A FILE TO OPEN  ↓\n"]
         rows = []
-        lines = ["CATALOG / 001\n━━━━━━━━━━━━━━━━━━"]
         for item in items:
             lines.append(
-                f"\n{item['category']}  ·  FILE / {item['id']:03}\n"
-                f"{item['title']}\n{item['description']}\nЦена: {item['price']} ⭐"
+                f"┌ FILE / {item['id']:03}\n"
+                f"│ {item['category'].upper()}\n"
+                f"│ {item['title']}\n"
+                f"│ {item['description']}\n"
+                f"└ {item['price']} ⭐\n"
             )
             rows.append([InlineKeyboardButton(
-                text=f"Открыть: {item['title'][: thirty()]}", callback_data=f"material:{item['id']}"
+                text=f"↗  FILE / {item['id']:03}  ·  {item['title'][:24]}",
+                callback_data=f"material:{item['id']}"
             )])
-        rows.append([InlineKeyboardButton(text="← В меню", callback_data="home")])
-        await callback.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        rows.append([InlineKeyboardButton(text="←  BACK TO INDEX", callback_data="home")])
+        await callback.message.edit_text(
+            "\n".join(lines),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)
+        )
     await callback.answer()
-
-
-def thirty():
-    return 30
 
 
 @dp.callback_query(F.data.startswith("material:"))
@@ -121,27 +163,41 @@ async def material(callback: CallbackQuery):
             "SELECT 1 FROM purchases WHERE user_id=? AND material_id=?",
             (callback.from_user.id, material_id)
         ).fetchone()
-        sub = con.execute("SELECT expires_at FROM subscriptions WHERE user_id=?", (callback.from_user.id,)).fetchone()
+        sub = con.execute(
+            "SELECT expires_at FROM subscriptions WHERE user_id=?",
+            (callback.from_user.id,)
+        ).fetchone()
+
     if not item:
         await callback.answer("Материал не найден", show_alert=True)
         return
+
     has_sub = bool(sub and datetime.fromisoformat(sub["expires_at"]) > datetime.now(timezone.utc))
-    if owned or has_sub or (callback.from_user.id in ADMIN_IDS):
-        await callback.message.edit_text(
-            f"{item['category']} / FILE {material_id:03}\n\n{item['title']}\n\n{item['body']}",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="← В каталог", callback_data="catalog")],
-                [InlineKeyboardButton(text="В меню", callback_data="home")]
-            ])
+    header = section_header(f"FILE / {material_id:03}", item["category"])
+    if owned or has_sub or callback.from_user.id in ADMIN_IDS:
+        text = (
+            header + f"\n{item['title']}\n{INK}\n\n"
+            f"{item['body']}\n\n{INK}\nACCESS  /  GRANTED"
         )
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="←  BACK TO CATALOG", callback_data="catalog")],
+            [InlineKeyboardButton(text="⌂  MAIN INDEX", callback_data="home")]
+        ])
     else:
-        await callback.message.edit_text(
-            f"{item['title']}\n\n{item['description']}\n\nДоступ: {item['price']} ⭐",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="Купить материал ⭐", callback_data=f"buy:{material_id}")],
-                [InlineKeyboardButton(text="← В каталог", callback_data="catalog")]
-            ])
+        text = (
+            header + f"\n{item['title']}\n{INK}\n\n"
+            f"{item['description']}\n\n"
+            f"FORMAT  /  DIGITAL MATERIAL\n"
+            f"ACCESS  /  {item['price']} ⭐"
         )
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=f"UNLOCK FILE  /  {item['price']} ⭐",
+                                  callback_data=f"buy:{material_id}")],
+            [InlineKeyboardButton(text="←  BACK TO CATALOG", callback_data="catalog")],
+            [InlineKeyboardButton(text="FULL ACCESS  /  30 DAYS", callback_data="subscribe")]
+        ])
+
+    await callback.message.edit_text(text, reply_markup=keyboard)
     await callback.answer()
 
 
@@ -172,18 +228,33 @@ async def library(callback: CallbackQuery):
             JOIN purchases p ON p.material_id=m.id
             WHERE p.user_id=? ORDER BY p.paid_at DESC
         """, (callback.from_user.id,)).fetchall()
-        sub = con.execute("SELECT expires_at FROM subscriptions WHERE user_id=?", (callback.from_user.id,)).fetchone()
-    lines = ["MY LIBRARY / 001\n━━━━━━━━━━━━━━━━━━"]
+        sub = con.execute(
+            "SELECT expires_at FROM subscriptions WHERE user_id=?",
+            (callback.from_user.id,)
+        ).fetchone()
+
+    lines = [section_header("PERSONAL ARCHIVE", "MY LIBRARY")]
     if items:
-        lines.extend([f"• {x['title']} ({x['category']})" for x in items])
+        for item in items:
+            lines.append(f"▸ FILE / {item['id']:03}  ·  {item['title']}  /  {item['category']}")
     else:
-        lines.append("Пока нет отдельно купленных материалов.")
+        lines.append("Твоя библиотека пока пуста.\nОткрой каталог, чтобы выбрать первый материал.")
     if sub:
-        lines.append(f"\nПодписка до: {sub['expires_at']}")
-    await callback.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Открыть каталог", callback_data="catalog")],
-        [InlineKeyboardButton(text="← В меню", callback_data="home")]
-    ]))
+        expiry = datetime.fromisoformat(sub["expires_at"])
+        active = expiry > datetime.now(timezone.utc)
+        lines.append(
+            f"\nFULL ACCESS  /  {'ACTIVE' if active else 'EXPIRED'}"
+            f"\nДоступ до: {expiry.strftime('%d.%m.%Y %H:%M UTC')}"
+        )
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="↗  OPEN CATALOG", callback_data="catalog")],
+            [InlineKeyboardButton(text="⭐  FULL ACCESS", callback_data="subscribe")],
+            [InlineKeyboardButton(text="←  MAIN INDEX", callback_data="home")]
+        ])
+    )
     await callback.answer()
 
 
@@ -205,10 +276,16 @@ async def subscribe(callback: CallbackQuery, bot: Bot):
 async def pre_checkout(query: PreCheckoutQuery):
     parts = query.invoice_payload.split(":")
     valid = (
-        (len(parts) == 4 and parts[0] == "material" and parts[2] == "user" and parts[3] == str(query.from_user.id))
-        or (len(parts) == 3 and parts[0] == "subscription" and parts[1] == "user" and parts[2] == str(query.from_user.id))
+        (len(parts) == 4 and parts[0] == "material" and parts[2] == "user"
+         and parts[3] == str(query.from_user.id))
+        or
+        (len(parts) == 3 and parts[0] == "subscription" and parts[1] == "user"
+         and parts[2] == str(query.from_user.id))
     )
-    await query.answer(ok=valid, error_message=None if valid else "Не удалось проверить заказ. Напишите в поддержку.")
+    await query.answer(
+        ok=valid,
+        error_message=None if valid else "Не удалось проверить заказ. Напишите в поддержку."
+    )
 
 
 @dp.message(F.successful_payment)
@@ -223,7 +300,11 @@ async def successful_payment(message: Message):
                 "INSERT OR IGNORE INTO purchases(user_id,material_id,paid_at) VALUES(?,?,?)",
                 (message.from_user.id, material_id, now.isoformat())
             )
-            await message.answer("ACCESS GRANTED\nМатериал добавлен в твою библиотеку. Открой /start → MY LIBRARY.")
+            await message.answer(
+                "ACCESS  /  GRANTED\n"
+                "Материал добавлен в твою библиотеку.\n\n"
+                "Открой /start → MY FILES."
+            )
         elif parts[0] == "subscription":
             expiry = getattr(payment, "subscription_expiration_date", None)
             if expiry:
@@ -235,42 +316,49 @@ async def successful_payment(message: Message):
                 "ON CONFLICT(user_id) DO UPDATE SET expires_at=excluded.expires_at",
                 (message.from_user.id, expires_at.isoformat())
             )
-            await message.answer("ACCESS GRANTED\nFULL ACCESS активирован. Приятного изучения!")
+            await message.answer(
+                "ACCESS  /  GRANTED\n"
+                "FULL ACCESS активирован.\n"
+                "Добро пожаловать в архив."
+            )
 
 
 @dp.callback_query(F.data == "about")
 async def about(callback: CallbackQuery):
     text = (
-        "CULTURE SCHOOL  /  ABOUT\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Независимая библиотека знаний для тех, кто создаёт визуальную культуру.\n\n"
-        "Здесь собираются практики, процессы, разборы проектов и рабочие инструменты из сфер кино, рекламы, дизайна и производства.\n\n"
-        "LEARN. CREATE. INSPIRE."
+        section_header("ABOUT / 001", "INDEPENDENT KNOWLEDGE ARCHIVE") +
+        "\nCULTURE SCHOOL — независимая библиотека знаний для тех, "
+        "кто создаёт визуальную культуру.\n\n"
+        "Практики, процессы, разборы проектов и рабочие инструменты "
+        "из сфер кино, рекламы, дизайна и производства.\n\n"
+        "LEARN  /  CREATE  /  INSPIRE"
     )
-    await callback.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="← В МЕНЮ", callback_data="home")]
-    ]))
+    await callback.message.edit_text(text, reply_markup=back_keyboard())
     await callback.answer()
 
 
 @dp.callback_query(F.data == "support")
 async def support(callback: CallbackQuery):
-    text = f"По вопросам доступа и оплаты: @{SUPPORT_USERNAME}" if SUPPORT_USERNAME else "По вопросам доступа и оплаты напиши администратору."
-    await callback.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="← В меню", callback_data="home")]
-    ]))
+    text = (
+        f"SUPPORT  /  CONTACT\n{INK}\n\nПо вопросам доступа и оплаты: @{SUPPORT_USERNAME}"
+        if SUPPORT_USERNAME else
+        f"SUPPORT  /  CONTACT\n{INK}\n\nПо вопросам доступа и оплаты напиши администратору."
+    )
+    await callback.message.edit_text(text, reply_markup=back_keyboard())
     await callback.answer()
 
 
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
-    await callback.message.edit_text(
-        "CULTURE SCHOOL  /  MAIN INDEX\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Библиотека знаний о визуальной культуре, арт-дирекшне и производстве.\n\n"
-        "SELECT SECTION  ↓",
-        reply_markup=main_menu()
+    text = (
+        "CULTURE SCHOOL\n"
+        "INDEPENDENT CREATIVE KNOWLEDGE ARCHIVE\n"
+        f"{INK}\n"
+        "Библиотека практических знаний о визуальной культуре, "
+        "арт-дирекшне, сет-дизайне и производстве.\n\n"
+        "SELECT YOUR SECTION  ↓"
     )
+    await callback.message.edit_text(text, reply_markup=main_menu())
     await callback.answer()
 
 
@@ -283,7 +371,8 @@ async def add_material(message: Message):
     parts = [p.strip() for p in raw.split("|")]
     if len(parts) != 5 or not all(parts):
         await message.answer(
-            "Формат команды:\n/addmaterial | ART DIRECTION | Название | Краткое описание | Полный текст | 100"
+            "Формат команды:\n"
+            "/addmaterial | ART DIRECTION | Название | Краткое описание | Полный текст | 100"
         )
         return
     category, title, description, body, price = parts
@@ -300,17 +389,23 @@ async def add_material(message: Message):
             (title, category, description, body, price)
         )
         new_id = cur.lastrowid
-    await message.answer(f"Добавлено: FILE / {new_id:03} — {title}")
+    await message.answer(f"ADDED  /  FILE {new_id:03}\n{title}")
 
 
 @dp.message(Command("paysupport"))
 async def pay_support(message: Message):
-    await message.answer("Если возникла проблема с оплатой, напиши администратору или в поддержку проекта.")
+    await message.answer(
+        "Если возникла проблема с оплатой, напиши администратору или в поддержку проекта."
+    )
 
 
 @dp.message(Command("terms"))
 async def terms(message: Message):
-    await message.answer("Покупая цифровые материалы CULTURE SCHOOL, вы получаете доступ к соответствующему цифровому контенту. По вопросам оплаты и доступа используйте команду /paysupport.")
+    await message.answer(
+        "Покупая цифровые материалы CULTURE SCHOOL, вы получаете доступ "
+        "к соответствующему цифровому контенту. По вопросам оплаты и доступа "
+        "используйте команду /paysupport."
+    )
 
 
 WEBHOOK_PATH = os.getenv("WEBHOOK_PATH", "/telegram/webhook")
@@ -329,7 +424,9 @@ async def main():
     if not external_url:
         external_url = os.getenv("WEBHOOK_BASE_URL", "").rstrip("/")
     if not external_url:
-        raise RuntimeError("Render не передал RENDER_EXTERNAL_URL. Убедитесь, что сервис создан как Web Service.")
+        raise RuntimeError(
+            "Render не передал RENDER_EXTERNAL_URL. Убедитесь, что сервис создан как Web Service."
+        )
 
     init_db()
     bot = Bot(BOT_TOKEN)
@@ -366,3 +463,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
