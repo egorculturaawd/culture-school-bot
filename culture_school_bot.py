@@ -10,7 +10,7 @@ from aiohttp import web
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
-    LabeledPrice, PreCheckoutQuery, FSInputFile, WebAppInfo
+    LabeledPrice, PreCheckoutQuery, FSInputFile, WebAppInfo, MenuButtonWebApp
 )
 from PIL import Image, ImageDraw, ImageFont
 
@@ -195,13 +195,23 @@ async def start(message: Message):
         )]
     ])
     if path:
-        await message.answer_photo(
+        sent = await message.answer_photo(
             FSInputFile(path),
             caption=intro,
             reply_markup=keyboard
         )
     else:
-        await message.answer(intro, reply_markup=keyboard)
+        sent = await message.answer(intro, reply_markup=keyboard)
+
+    # Keep the welcome card available at the top of each private chat.
+    try:
+        await message.bot.pin_chat_message(
+            chat_id=message.chat.id,
+            message_id=sent.message_id,
+            disable_notification=True
+        )
+    except Exception:
+        logging.exception("Could not pin the CULTURE SCHOOL welcome message")
 
 
 @dp.callback_query(F.data == "catalog")
@@ -516,6 +526,26 @@ async def main():
 
     init_db()
     bot = Bot(BOT_TOKEN)
+
+    # Persistent Mini App entry point in Telegram's chat menu.
+    await bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="Открыть школу",
+            web_app=WebAppInfo(url=SCHOOL_WEBAPP_URL)
+        )
+    )
+    await bot.set_my_description(
+        description=(
+            "CULTURE SCHOOL® — образовательное медиа о мире, людях, "
+            "науке, искусстве, природе и повседневной жизни. "
+            "Курсы, лекции и знания для расширения кругозора."
+        ),
+        language_code="ru"
+    )
+    await bot.set_my_short_description(
+        short_description="Образовательное медиа. Изучаем мир, науку, искусство и повседневную жизнь.",
+        language_code="ru"
+    )
 
     app = web.Application()
     app.router.add_get("/", healthcheck)
