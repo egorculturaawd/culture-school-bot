@@ -202,7 +202,6 @@ async def start(message: Message):
         )
     else:
         await message.answer(intro, reply_markup=keyboard)
-    await message.answer("Или выбери раздел в меню:", reply_markup=main_menu())
 
 
 @dp.callback_query(F.data == "catalog")
