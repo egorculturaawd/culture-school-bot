@@ -10,14 +10,19 @@ from aiohttp import web
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
-    LabeledPrice, PreCheckoutQuery, FSInputFile
+    LabeledPrice, PreCheckoutQuery, FSInputFile, WebAppInfo
 )
+from PIL import Image, ImageDraw, ImageFont
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip()}
 SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "")
 LIBRARY_PRICE_STARS = int(os.getenv("LIBRARY_PRICE_STARS", "250"))
 DB_PATH = os.getenv("DB_PATH", "culture_school.db")
+SCHOOL_WEBAPP_URL = os.getenv(
+    "SCHOOL_WEBAPP_URL",
+    "https://culture-school-frontend.onrender.com"
+)
 
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
@@ -25,7 +30,7 @@ dp = Dispatcher()
 # CULTURE SCHOOL / VISUAL SYSTEM
 INK = "━━━━━━━━━━━━━━━━━━━━"
 ACCENT = "🟠"
-COVER_FILES = ("culture_school_cover.png", "culture_school_cover.jpg")
+COVER_FILES = ("culture_school_welcome.jpg", "culture_school_cover.png", "culture_school_cover.jpg")
 
 
 def db():
@@ -92,30 +97,112 @@ def back_keyboard(target="home", label="←  BACK TO INDEX"):
     ])
 
 
+def create_welcome_cover(path):
+    """Create the CULTURE SCHOOL welcome artwork if no uploaded cover exists."""
+    width, height = 1600, 900
+    image = Image.new("RGB", (width, height), "#F8F3EC")
+    draw = ImageDraw.Draw(image)
+
+    def font(size, bold=False, mono=False):
+        candidates = (
+            ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+             "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"]
+            if bold else
+            ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+             "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"]
+        )
+        if mono:
+            candidates.insert(0, "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
+        for candidate in candidates:
+            try:
+                return ImageFont.truetype(candidate, size)
+            except OSError:
+                pass
+        return ImageFont.load_default()
+
+    ink, blue = "#171717", "#283FE8"
+    peach, yellow, paper = "#F5D6C8", "#F5D878", "#FFFCF7"
+
+    # Editorial paper collage and cobalt geometry.
+    draw.rectangle((820, 130, 1490, 820), fill=peach)
+    draw.polygon([(1170, 0), (1600, 0), (1600, 360), (1360, 300)], fill=blue)
+    draw.polygon([(1410, 900), (1600, 690), (1600, 900)], fill=yellow)
+    draw.ellipse((1000, 120, 1510, 720), fill="#E8D8C8")
+    # Classical bust, built as a restrained graphic silhouette.
+    draw.ellipse((1115, 170, 1435, 545), fill="#F2E9DC")
+    draw.ellipse((1155, 210, 1395, 500), fill="#E8DFD2")
+    draw.polygon([(1100, 500), (1450, 500), (1530, 820), (1000, 820)], fill="#E8DFD2")
+    draw.rectangle((1180, 490, 1380, 590), fill="#E8DFD2")
+    # Open book and botanical/lab references.
+    draw.polygon([(800, 700), (1110, 650), (1260, 825), (950, 850)], fill=paper)
+    draw.polygon([(1110, 650), (1450, 680), (1380, 850), (1260, 825)], fill="#F2E9DC")
+    for x in range(865, 1090, 34):
+        draw.line((x, 720, x + 120, 690), fill="#C9BFB2", width=3)
+    for x in range(1170, 1390, 34):
+        draw.line((x, 700, x + 120, 725), fill="#C9BFB2", width=3)
+    draw.line((1460, 230, 1460, 520), fill="#A99C8D", width=5)
+    draw.ellipse((1430, 205, 1490, 265), outline="#A99C8D", width=5)
+    draw.line((1460, 265, 1510, 180), fill="#71804C", width=6)
+    draw.ellipse((1470, 150, 1545, 205), fill="#71804C")
+
+    draw.text((85, 65), "CULTURE", font=font(104, True), fill=ink)
+    draw.text((85, 165), "SCHOOL®", font=font(104, True), fill=ink)
+    draw.line((90, 300, 90, 390), fill=ink, width=3)
+    draw.text((125, 302), "EDUCATION DEPARTMENT", font=font(28, True, True), fill=ink)
+    draw.text((125, 348), "VOL. 001 / 2026", font=font(25, False, True), fill=ink)
+    copy = [
+        "ОБРАЗОВАТЕЛЬНОЕ МЕДИА",
+        "О МИРЕ, ЛЮДЯХ, НАУКЕ,",
+        "ИСКУССТВЕ, ПРИРОДЕ",
+        "И ПОВСЕДНЕВНОЙ ЖИЗНИ."
+    ]
+    y = 455
+    for line in copy:
+        draw.text((90, y), line, font=font( thirty := 30), fill=ink)
+        y += 58
+    draw.rounded_rectangle((90, 710, 700, 810), radius=18, fill=blue)
+    draw.text((125, 733), "ПЕРЕЙТИ В ШКОЛУ  ↗", font=font(43, True), fill="#FFFFFF")
+    image.save(path, "JPEG", quality=90, optimize=True)
+
 def cover_path():
     base = os.path.dirname(os.path.abspath(__file__))
     for filename in COVER_FILES:
         path = os.path.join(base, filename)
         if os.path.exists(path):
             return path
-    return None
+    generated = os.path.join(base, "culture_school_welcome.jpg")
+    try:
+        create_welcome_cover(generated)
+        return generated
+    except Exception:
+        logging.exception("Could not generate welcome cover")
+        return None
 
 
 @dp.message(CommandStart())
 async def start(message: Message):
     path = cover_path()
     intro = (
-        "CULTURE SCHOOL\n"
-        "INDEPENDENT CREATIVE KNOWLEDGE ARCHIVE\n"
-        f"{INK}\n"
-        "Библиотека практических знаний о визуальной культуре, "
-        "арт-дирекшне, сет-дизайне и производстве.\n\n"
-        "Разборы проектов, рабочие инструменты и опыт людей индустрии.\n\n"
-        "SELECT YOUR SECTION  ↓"
+        "CULTURE SCHOOL®\n"
+        "Образовательное медиа о мире, людях, науке, искусстве, "
+        "природе и повседневной жизни.\n\n"
+        "Изучаем новое, разбираемся в сложном и расширяем кругозор."
     )
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="ПЕРЕЙТИ В CULTURE SCHOOL  ↗",
+            web_app=WebAppInfo(url=SCHOOL_WEBAPP_URL)
+        )]
+    ])
     if path:
-        await message.answer_photo(FSInputFile(path))
-    await message.answer(intro, reply_markup=main_menu())
+        await message.answer_photo(
+            FSInputFile(path),
+            caption=intro,
+            reply_markup=keyboard
+        )
+    else:
+        await message.answer(intro, reply_markup=keyboard)
+    await message.answer("Или выбери раздел в меню:", reply_markup=main_menu())
 
 
 @dp.callback_query(F.data == "catalog")
@@ -327,11 +414,11 @@ async def successful_payment(message: Message):
 async def about(callback: CallbackQuery):
     text = (
         section_header("ABOUT / 001", "INDEPENDENT KNOWLEDGE ARCHIVE") +
-        "\nCULTURE SCHOOL — независимая библиотека знаний для тех, "
-        "кто создаёт визуальную культуру.\n\n"
-        "Практики, процессы, разборы проектов и рабочие инструменты "
-        "из сфер кино, рекламы, дизайна и производства.\n\n"
-        "LEARN  /  CREATE  /  INSPIRE"
+        "\nCULTURE SCHOOL — образовательное медиа о мире, людях, "
+        "науке, искусстве, природе и повседневной жизни.\n\n"
+        "Курсы, лекции и знания, которые помогают изучать новое, "
+        "разбираться в сложном и расширять кругозор.\n\n"
+        "LEARN  /  EXPLORE  /  DISCOVER"
     )
     await callback.message.edit_text(text, reply_markup=back_keyboard())
     await callback.answer()
@@ -354,8 +441,8 @@ async def home(callback: CallbackQuery):
         "CULTURE SCHOOL\n"
         "INDEPENDENT CREATIVE KNOWLEDGE ARCHIVE\n"
         f"{INK}\n"
-        "Библиотека практических знаний о визуальной культуре, "
-        "арт-дирекшне, сет-дизайне и производстве.\n\n"
+        "Образовательное медиа о мире, людях, науке, искусстве, "
+        "природе и повседневной жизни.\n\n"
         "SELECT YOUR SECTION  ↓"
     )
     await callback.message.edit_text(text, reply_markup=main_menu())
