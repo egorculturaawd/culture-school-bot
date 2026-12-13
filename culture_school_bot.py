@@ -30,7 +30,7 @@ dp = Dispatcher()
 # CULTURE SCHOOL / VISUAL SYSTEM
 INK = "━━━━━━━━━━━━━━━━━━━━"
 ACCENT = "🟠"
-COVER_FILES = ("culture_school_welcome.jpg", "culture_school_cover.png", "culture_school_cover.jpg")
+COVER_FILES = ("culture_school_welcome.jpg",)
 
 
 def db():
